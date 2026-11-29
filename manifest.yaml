@@ -1,0 +1,9 @@
+version: v1alpha1
+metadata:
+  name: amd-pmf
+  version: v1.14.7
+  author: coffee-the-dev
+  description: Out-of-tree amd-pmf (Linux 6.18.65) and ryzen_smu (Strix Halo) kernel modules for Talos v1.14.7 (6.18.65-talos).
+  compatibility:
+    talos:
+      version: ">= v1.14.0"
