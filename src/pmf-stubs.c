@@ -18,12 +18,6 @@ void amd_pmf_deinit_smart_pc(struct amd_pmf_dev *dev)
 {
 }
 
-int amd_pmf_smartpc_apply_bios_output(struct amd_pmf_dev *dev, u32 val,
-				      u32 preq, u32 idx)
-{
-	return -ENODEV;
-}
-
 void amd_pmf_populate_ta_inputs(struct amd_pmf_dev *dev,
 				struct ta_pmf_enact_table *in)
 {
