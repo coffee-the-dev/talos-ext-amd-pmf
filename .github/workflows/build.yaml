@@ -12,7 +12,7 @@ permissions:
 
 env:
   TALOS_VERSION: v1.14.7
-  RELEASE_TAG: v1.14.7-r2
+  RELEASE_TAG: v1.14.7-r3
   EXT_REPO: ghcr.io/coffee-the-dev/talos-ext-amd-pmf
   INSTALLER_REPO: ghcr.io/coffee-the-dev/talos-strix-installer
 

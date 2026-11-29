@@ -32,3 +32,17 @@ int amd_pmf_invoke_cmd_enact(struct amd_pmf_dev *dev)
 {
 	return -ENODEV;
 }
+
+int amd_pmf_tee_init(struct amd_pmf_dev *dev, const uuid_t *uuid)
+{
+	return -ENODEV;
+}
+
+void amd_pmf_tee_deinit(struct amd_pmf_dev *dev)
+{
+}
+
+int amd_pmf_start_policy_engine(struct amd_pmf_dev *dev)
+{
+	return -ENODEV;
+}

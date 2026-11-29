@@ -19,6 +19,7 @@ COPY --from=llvm / /
 COPY --from=kernel /boot/vmlinuz /boot/System.map /kernel-boot/
 COPY --from=kernel /usr/lib/modules/6.18.65-talos/kernel/drivers/acpi/ac.ko /kernel-boot/ref.ko
 COPY scripts/extract_symvers.py /scripts/extract_symvers.py
+COPY scripts/verify_ko.py /scripts/verify_ko.py
 COPY src/pmf-stubs.c /scripts/pmf-stubs.c
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -51,20 +52,9 @@ RUN mkdir -p /build/amd-pmf && \
     cp /build/ryzen_smu/ryzen_smu.ko /out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/ryzen_smu.ko
 
 # Strict ABI, struct module size, symbol resolution, modalias, and CRC verification
-RUN REF_SZ="$(readelf -WS /kernel-boot/ref.ko | awk '$2==".gnu.linkonce.this_module"{print $6}')" && \
-    echo "Reference Talos struct module size: 0x${REF_SZ}" && \
-    test -n "${REF_SZ}" && \
-    for mod in amd-pmf ryzen_smu; do \
-      ko="/out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/${mod}.ko"; \
-      MOD_SZ="$(readelf -WS "${ko}" | awk '$2==".gnu.linkonce.this_module"{print $6}')"; \
-      echo "=== ${mod}.ko struct module size: 0x${MOD_SZ} (expected 0x${REF_SZ}) ==="; \
-      test "${MOD_SZ}" = "${REF_SZ}"; \
-      modinfo "${ko}"; \
-      modinfo -F vermagic "${ko}" | grep -qx "${KERNEL_RELEASE} SMP preempt mod_unload modversions "; \
-      python3 -c 'import sys, subprocess; syms = {l.split("\t")[1] for l in open("/src/Module.symvers")}; out = subprocess.check_output(["nm", "-u", sys.argv[1]], text=True); missing = [l.split()[-1] for l in out.splitlines() if l.strip() and l.split()[-1] not in syms]; assert not missing, f"missing symbols in {sys.argv[1]}: {missing}"; print(f"All {len(out.splitlines())} UND symbols in {sys.argv[1]} resolved in vmlinux Module.symvers")' "${ko}"; \
-      modprobe --dump-modversions "${ko}" | head -n 10; \
-      modprobe --dump-modversions "${ko}" | grep -q $'\tmodule_layout$'; \
-    done && \
+RUN python3 /scripts/verify_ko.py "${KERNEL_RELEASE}" /kernel-boot/ref.ko /src/Module.symvers \
+      "/out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/amd-pmf.ko" \
+      "/out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/ryzen_smu.ko" && \
     modinfo -F alias "/out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/amd-pmf.ko" | grep -qx 'acpi\*:AMDI0105:\*' && \
     modinfo -F alias "/out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/ryzen_smu.ko" | grep -q 'pci:v00001022d00001507'
 
