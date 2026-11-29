@@ -12,8 +12,9 @@ permissions:
 
 env:
   TALOS_VERSION: v1.14.7
-  EXT_IMAGE: ghcr.io/coffee-the-dev/talos-ext-amd-pmf:v1.14.7
-  INSTALLER_IMAGE: ghcr.io/coffee-the-dev/talos-strix-installer:v1.14.7
+  RELEASE_TAG: v1.14.7-r2
+  EXT_REPO: ghcr.io/coffee-the-dev/talos-ext-amd-pmf
+  INSTALLER_REPO: ghcr.io/coffee-the-dev/talos-strix-installer
 
 jobs:
   build:
@@ -35,11 +36,15 @@ jobs:
           context: .
           platforms: linux/amd64
           push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ env.EXT_IMAGE }}
+          tags: |
+            ${{ env.EXT_REPO }}:${{ env.TALOS_VERSION }}
+            ${{ env.EXT_REPO }}:${{ env.RELEASE_TAG }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Build and push Talos Strix Halo metal-installer
         if: github.event_name != 'pull_request'
         run: |
-          make push-installer TALOS_VERSION="${TALOS_VERSION}" EXT_IMAGE="${EXT_IMAGE}" INSTALLER_IMAGE="${INSTALLER_IMAGE}"
+          make push-installer TALOS_VERSION="${TALOS_VERSION}" EXT_IMAGE="${EXT_REPO}:${RELEASE_TAG}" INSTALLER_IMAGE="${INSTALLER_REPO}:${RELEASE_TAG}"
+          docker tag "${INSTALLER_REPO}:${RELEASE_TAG}" "${INSTALLER_REPO}:${TALOS_VERSION}"
+          docker push "${INSTALLER_REPO}:${TALOS_VERSION}"

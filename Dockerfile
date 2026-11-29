@@ -17,7 +17,9 @@ ARG KERNEL_RELEASE=6.18.65-talos
 
 COPY --from=llvm / /
 COPY --from=kernel /boot/vmlinuz /boot/System.map /kernel-boot/
+COPY --from=kernel /usr/lib/modules/6.18.65-talos/kernel/drivers/acpi/ac.ko /kernel-boot/ref.ko
 COPY scripts/extract_symvers.py /scripts/extract_symvers.py
+COPY src/pmf-stubs.c /scripts/pmf-stubs.c
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
@@ -35,24 +37,32 @@ RUN clang --version && ld.lld --version && \
     rm -f /tmp/ryzen_smu.tar.gz
 
 RUN python3 /scripts/extract_symvers.py /kernel-boot/System.map /kernel-boot/vmlinuz /src/Module.symvers && \
-    /src/scripts/config --file /src/.config --disable DEBUG_INFO_BTF --disable DEBUG_INFO_BTF_MODULES --disable MODULE_SIG_ALL && \
     make -C /src ARCH=x86 LLVM=1 CONFIG_SHELL=/bin/bash -j"$(nproc)" olddefconfig modules_prepare && \
     test "$(cat /src/include/config/kernel.release)" = "${KERNEL_RELEASE}"
 
-RUN make -C /src M=/src/drivers/platform/x86/amd/pmf CONFIG_AMD_PMF=m ARCH=x86 LLVM=1 KBUILD_MODPOST_WARN=0 -j"$(nproc)" modules && \
-    make -C /src M=/build/ryzen_smu ARCH=x86 LLVM=1 KBUILD_MODPOST_WARN=0 -j"$(nproc)" modules && \
-    llvm-strip --strip-debug /src/drivers/platform/x86/amd/pmf/amd-pmf.ko /build/ryzen_smu/ryzen_smu.ko && \
-    cp /src/drivers/platform/x86/amd/pmf/amd-pmf.ko /out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/amd-pmf.ko && \
+RUN mkdir -p /build/amd-pmf && \
+    cp /src/drivers/platform/x86/amd/pmf/*.c /src/drivers/platform/x86/amd/pmf/*.h /build/amd-pmf/ && \
+    cp /scripts/pmf-stubs.c /build/amd-pmf/pmf-stubs.c && \
+    printf 'obj-m := amd-pmf.o\namd-pmf-y := core.o acpi.o sps.o auto-mode.o cnqf.o pmf-stubs.o\n' > /build/amd-pmf/Kbuild && \
+    make -C /src M=/build/amd-pmf CONFIG_MODULE_SIG_ALL=n ARCH=x86 LLVM=1 CONFIG_SHELL=/bin/bash KBUILD_MODPOST_WARN=0 -j"$(nproc)" modules && \
+    make -C /src M=/build/ryzen_smu CONFIG_MODULE_SIG_ALL=n ARCH=x86 LLVM=1 CONFIG_SHELL=/bin/bash KBUILD_MODPOST_WARN=0 -j"$(nproc)" modules && \
+    llvm-strip --strip-debug /build/amd-pmf/amd-pmf.ko /build/ryzen_smu/ryzen_smu.ko && \
+    cp /build/amd-pmf/amd-pmf.ko /out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/amd-pmf.ko && \
     cp /build/ryzen_smu/ryzen_smu.ko /out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/ryzen_smu.ko
 
-# Strict ABI, modalias, and CONFIG_MODVERSIONS CRC verification
-RUN for mod in amd-pmf ryzen_smu; do \
+# Strict ABI, struct module size, symbol resolution, modalias, and CRC verification
+RUN REF_SZ="$(readelf -WS /kernel-boot/ref.ko | awk '$2==".gnu.linkonce.this_module"{print $6}')" && \
+    echo "Reference Talos struct module size: 0x${REF_SZ}" && \
+    test -n "${REF_SZ}" && \
+    for mod in amd-pmf ryzen_smu; do \
       ko="/out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/${mod}.ko"; \
-      echo "=== modinfo ${mod}.ko ==="; \
+      MOD_SZ="$(readelf -WS "${ko}" | awk '$2==".gnu.linkonce.this_module"{print $6}')"; \
+      echo "=== ${mod}.ko struct module size: 0x${MOD_SZ} (expected 0x${REF_SZ}) ==="; \
+      test "${MOD_SZ}" = "${REF_SZ}"; \
       modinfo "${ko}"; \
       modinfo -F vermagic "${ko}" | grep -qx "${KERNEL_RELEASE} SMP preempt mod_unload modversions "; \
-      echo "=== modversions ${mod}.ko ==="; \
-      modprobe --dump-modversions "${ko}" | head -n 20; \
+      python3 -c 'import sys, subprocess; syms = {l.split("\t")[1] for l in open("/src/Module.symvers")}; out = subprocess.check_output(["nm", "-u", sys.argv[1]], text=True); missing = [l.split()[-1] for l in out.splitlines() if l.strip() and l.split()[-1] not in syms]; assert not missing, f"missing symbols in {sys.argv[1]}: {missing}"; print(f"All {len(out.splitlines())} UND symbols in {sys.argv[1]} resolved in vmlinux Module.symvers")' "${ko}"; \
+      modprobe --dump-modversions "${ko}" | head -n 10; \
       modprobe --dump-modversions "${ko}" | grep -q $'\tmodule_layout$'; \
     done && \
     modinfo -F alias "/out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/amd-pmf.ko" | grep -qx 'acpi\*:AMDI0105:\*' && \

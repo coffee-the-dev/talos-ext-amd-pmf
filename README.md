@@ -32,5 +32,5 @@ machine:
       - name: amd-pmf
   sysfs:
     firmware.acpi.platform_profile: performance
-    bus.pci.devices.0000:c2:00.0.power_dpm_force_performance_level: high
+    bus/pci/devices/0000:c2:00.0/power_dpm_force_performance_level: high
 ```
