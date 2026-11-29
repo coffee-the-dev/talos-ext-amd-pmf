@@ -59,5 +59,6 @@ RUN for mod in amd-pmf ryzen_smu; do \
     modinfo -F alias "/out/rootfs/usr/lib/modules/${KERNEL_RELEASE}/extra/ryzen_smu.ko" | grep -q 'pci:v00001022d00001507'
 
 FROM scratch
+LABEL org.opencontainers.image.source="https://github.com/coffee-the-dev/talos-ext-amd-pmf"
 COPY manifest.yaml /manifest.yaml
 COPY --from=builder /out/rootfs /rootfs

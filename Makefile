@@ -23,7 +23,12 @@ verify: build-ext
 
 build-installer:
 	mkdir -p $(OUT_DIR)
+	@DOCKER_CFG=""; \
+	if [ -f "$$HOME/.docker/config.json" ]; then \
+		DOCKER_CFG="-v $$HOME/.docker/config.json:/root/.docker/config.json:ro"; \
+	fi; \
 	docker run --rm --platform=linux/amd64 \
+		$$DOCKER_CFG \
 		-v $(CURDIR)/$(OUT_DIR):/out \
 		$(IMAGER_IMAGE) metal-installer \
 		--arch amd64 \
@@ -38,8 +43,9 @@ build-installer:
 		--system-extension-image ghcr.io/siderolabs/realtek-firmware:20261019 \
 		--system-extension-image ghcr.io/siderolabs/thunderbolt:$(TALOS_VERSION) \
 		--system-extension-image $(EXT_IMAGE)
-	docker load -i $(OUT_DIR)/installer-amd64.tar
-	docker tag ghcr.io/siderolabs/installer:$(TALOS_VERSION) $(INSTALLER_IMAGE)
+	@LOADED=$$(docker load -i $(OUT_DIR)/installer-amd64.tar | awk '/Loaded image:/ {print $$NF}'); \
+	echo "Tagging $$LOADED -> $(INSTALLER_IMAGE)"; \
+	docker tag "$$LOADED" $(INSTALLER_IMAGE)
 
 push-installer: build-installer
 	docker push $(INSTALLER_IMAGE)
