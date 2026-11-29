@@ -27,11 +27,12 @@ build-installer:
 	if [ -f "$$HOME/.docker/config.json" ]; then \
 		DOCKER_CFG="-v $$HOME/.docker/config.json:/root/.docker/config.json:ro"; \
 	fi; \
-	docker run --rm --platform=linux/amd64 \
+	docker run --rm \
 		$$DOCKER_CFG \
 		-v $(CURDIR)/$(OUT_DIR):/out \
-		$(IMAGER_IMAGE) metal-installer \
+		$(IMAGER_IMAGE) installer \
 		--arch amd64 \
+		--platform metal \
 		--extra-kernel-arg=-module.sig_enforce \
 		--extra-kernel-arg=module.sig_enforce=0 \
 		--extra-kernel-arg=iommu=pt \
